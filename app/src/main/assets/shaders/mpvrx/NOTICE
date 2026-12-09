@@ -1,0 +1,7 @@
+The shaders in this directory are adapted from FongMi/mpv:
+https://github.com/FongMi/mpv/blob/0d9280f922c3880de94823b9adfd5a512fec0083/video/out/gpu_next/motion.c
+
+The adapted shader source is distributed under LGPL-2.1-or-later (see LICENSE.LGPL).
+It is loaded from these files at runtime. The module provides GLES image bindings,
+dispatch, and an SDR fragment output in place of libplacebo dispatch and HDR capture.
+

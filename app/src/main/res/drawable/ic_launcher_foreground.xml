@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Bilibili-inspired rounded TV/screen frame -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FB7299"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M31,37 L77,37 Q84,37 84,44 L84,72 Q84,79 77,79 L31,79 Q24,79 24,72 L24,44 Q24,37 31,37 Z" />
+
+    <!-- Little TV antennas -->
+    <path
+        android:strokeColor="#FB7299"
+        android:strokeWidth="4.0"
+        android:strokeLineCap="round"
+        android:pathData="M41,28 L49,36 M67,28 L59,36" />
+
+    <!-- Stylized "4" -->
+    <path
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M46,68 L46,48 L35,62 L50,62" />
+
+    <!-- Stylized "K" -->
+    <path
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:pathData="M58,48 L58,68 M71,48 L59,58 L72,68" />
+
+    <!-- Super-resolution sparkle star (top right) -->
+    <path
+        android:fillColor="#FDE047"
+        android:pathData="M81,22 L83,27 L88,29 L83,31 L81,36 L79,31 L74,29 L79,27 Z" />
+</vector>

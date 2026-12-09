@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Bili Video+</string>
+    <string name="app_subtitle">Super Resolution &amp; Frame Interpolation</string>
+    <string name="xposed_description">为哔哩哔哩提供 Anime4K 超分和最高 165 FPS 的视频补帧</string>
+</resources>

@@ -1,0 +1,15 @@
+.gradle/
+.kotlin/
+.idea/
+.cxx/
+build/
+local.properties
+*.iml
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+*.pfx
+Lossless.dll
+/app/src/main/assets/lsfg/lsfg-resources-v1.bin
