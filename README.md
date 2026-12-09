@@ -1,3 +1,5 @@
+<img src="docs/logo.png" alt="Bili Video+ 应用图标" width="96" height="96">
+
 # Bili Video+
 
 Bili Video+ 为哔哩哔哩 Android 客户端提供 GPU 实时超分和运动补帧。设置可以从播放器的「清晰度 → Bili Video+」或播放画面上的悬浮按钮打开。
