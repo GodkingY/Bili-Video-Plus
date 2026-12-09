@@ -40,23 +40,6 @@ data class RenderStats(
     val interpolation: InterpolationStats? = null,
 )
 
-internal data class VideoViewport(val x: Int, val y: Int, val width: Int, val height: Int) {
-    companion object {
-        fun fit(videoW: Int, videoH: Int, sarNum: Int, sarDen: Int, surfaceW: Int, surfaceH: Int): VideoViewport {
-            val sar = if (sarNum > 0 && sarDen > 0) sarNum.toFloat() / sarDen else 1f
-            val aspect = videoW * sar / videoH
-            val surfaceAspect = surfaceW.toFloat() / surfaceH
-            val width = if (aspect < surfaceAspect - 0.01f) {
-                (surfaceH * aspect).roundToInt().coerceIn(1, surfaceW)
-            } else surfaceW
-            val height = if (aspect > surfaceAspect + 0.01f) {
-                (surfaceW / aspect).roundToInt().coerceIn(1, surfaceH)
-            } else surfaceH
-            return VideoViewport((surfaceW - width) / 2, (surfaceH - height) / 2, width, height)
-        }
-    }
-}
-
 /**
  * OpenGL ES 3.0 multi-pass MPV user-shader execution engine for Anime4K.
  *
@@ -238,8 +221,7 @@ void main() {
         stMatrix: FloatArray,
         videoWidth: Int,
         videoHeight: Int,
-        sarNum: Int,
-        sarDen: Int,
+        viewport: VideoViewport,
         surfaceWidth: Int,
         surfaceHeight: Int,
         isLandscape: Boolean,
@@ -249,13 +231,10 @@ void main() {
         if (surfaceWidth <= 0 || surfaceHeight <= 0) return
         val startNs = System.nanoTime()
 
-        // 1. Compute aspect-ratio-preserving viewport inside (surfaceWidth, surfaceHeight)
         val effVideoW = if (videoWidth > 0) videoWidth else surfaceWidth
         val effVideoH = if (videoHeight > 0) videoHeight else surfaceHeight
-        val sar = if (sarNum > 0 && sarDen > 0) sarNum.toFloat() / sarDen.toFloat() else 1f
-        val videoAspect = (effVideoW * sar) / effVideoH.toFloat()
-        val (vpX, vpY, vpW, vpH) =
-            VideoViewport.fit(effVideoW, effVideoH, sarNum, sarDen, surfaceWidth, surfaceHeight)
+        val (vpX, vpY, vpW, vpH) = viewport
+        val videoAspect = vpW.toFloat() / vpH
 
         val blocked = Anime4KChainBuilder.isResolutionBlocked(effVideoW, effVideoH)
         val uhdSource = Anime4KChainBuilder.isUhdSource(effVideoW, effVideoH)
@@ -305,8 +284,7 @@ void main() {
 
         if (mainPasses.isEmpty() && prekernelPasses.isEmpty()) {
             if (output != null) {
-                captureVideo(output, oesTextureId, stMatrix, VideoViewport(vpX, vpY, vpW, vpH),
-                    surfaceWidth, surfaceHeight)
+                captureVideo(output, oesTextureId, stMatrix, viewport, surfaceWidth, surfaceHeight)
             } else {
                 clearWindow(surfaceWidth, surfaceHeight)
                 drawOes(oesTextureId, stMatrix, 0f, 0f, 1f, 1f)
@@ -456,7 +434,36 @@ void main() {
         drawOesTexture(oesTextureId, stMatrix, oesTexLoc, oesMatrixLoc, oesCropLoc, cropU0, cropV0, cropUScale, cropVScale)
     }
 
-    internal fun captureVideo(
+    private val viewportProbe = ByteBuffer.allocateDirect(48 * 48 * 4)
+
+    internal fun probeVideoViewport(
+        oesTextureId: Int,
+        stMatrix: FloatArray,
+        surfaceW: Int,
+        surfaceH: Int,
+        fitted: VideoViewport,
+    ): VideoViewport? {
+        val size = 48
+        val probe = createFbo(size, size, GLES30.GL_RGBA8) ?: return null
+        try {
+            captureVideo(probe, oesTextureId, stMatrix, VideoViewport(0, 0, surfaceW, surfaceH), surfaceW, surfaceH)
+            viewportProbe.clear()
+            GLES30.glReadPixels(0, 0, size, size, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, viewportProbe)
+            val vertical = fitted.height != surfaceH
+            return fitted.locateInCanvas(surfaceW, surfaceH, size) { line ->
+                (0 until size).count { column ->
+                    val pixel = (if (vertical) line * size + column else column * size + line) * 4
+                    (viewportProbe.get(pixel).toInt() and 255) > 10 ||
+                        (viewportProbe.get(pixel + 1).toInt() and 255) > 10 ||
+                        (viewportProbe.get(pixel + 2).toInt() and 255) > 10
+                }
+            }
+        } finally {
+            deleteFbo(probe)
+        }
+    }
+
+    private fun captureVideo(
         target: FboTex,
         oesTex: Int,
         matrix: FloatArray,

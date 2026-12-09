@@ -43,11 +43,10 @@ object QualityMenuHook {
             }
         }
 
-        XposedHelpers.findAndHookMethod(Activity::class.java, "onPause", object : XC_MethodHook() {
-            override fun beforeHookedMethod(param: MethodHookParam) {
-                currentDialog?.takeIf { it.ownerActivity === param.thisObject }?.dismiss()
-            }
-        })
+    }
+
+    internal fun dismissSettings(activity: Activity) {
+        currentDialog?.takeIf { it.ownerActivity === activity }?.dismiss()
     }
 
     private fun installLegacyMenu(context: Context) {
@@ -113,7 +112,7 @@ object QualityMenuHook {
         Log.i(TAG, "Added $VIDEO_PLUS_TITLE to the Bilibili quality menu")
     }
 
-    private fun showSettings(activity: Activity) {
+    internal fun showSettings(activity: Activity) {
         if (activity.isFinishing || activity.isDestroyed || currentDialog?.isShowing == true) return
         val root = activity.window.decorView
         val landscape = root.width > root.height

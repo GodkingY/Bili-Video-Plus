@@ -24,9 +24,11 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
 import com.bilivideo.plus.R
+import com.bilivideo.plus.config.PlaybackOverlaySettings
 
 class MainActivity : Activity() {
     // Invoked through the LSPosed activation hook.
@@ -109,6 +111,7 @@ class MainActivity : Activity() {
             setPadding(dp(18), dp(20), dp(18), dp(28))
         }
         root.addView(playbackCard())
+        root.addView(floatingEntryCard(), block(14))
         root.addView(appearanceCard(appearance), block(14))
         root.addView(text("播放功能", 20f, palette.text, bold = true), block(22))
         root.addView(functionCard(
@@ -216,6 +219,29 @@ class MainActivity : Activity() {
             background = rounded(tinted(color), 10)
             setPadding(dp(10), dp(8), dp(10), dp(8))
         }, block(9))
+    }
+
+    private fun floatingEntryCard(): View = card().apply {
+        val prefs = PlaybackOverlaySettings.writablePreferences(context)
+        addView(Switch(context).apply {
+            text = "播放时显示悬浮入口"
+            setTextColor(palette.text)
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            minHeight = dp(48)
+            switchPadding = dp(12)
+            isEnabled = prefs != null
+            isChecked = prefs?.getBoolean(PlaybackOverlaySettings.ENABLED, false) == true
+            setOnCheckedChangeListener { _, enabled ->
+                prefs?.edit()?.putBoolean(PlaybackOverlaySettings.ENABLED, enabled)?.apply()
+            }
+        }, block(0))
+        val description = if (prefs != null) {
+            "播放时显示可拖动的 Bili+ 按钮，闲置时自动淡化。点按打开超分与补帧。"
+        } else {
+            "在 LSPosed 启用模块后，重新打开 Bili Video+ 即可设置。"
+        }
+        addView(paragraph(description, 12f), block(2))
     }
 
     private fun appearanceCard(appearance: Appearance): View = card().apply {

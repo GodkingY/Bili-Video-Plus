@@ -27,6 +27,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /**
  * Intercepts decoded video frames from IjkMediaPlayer via an internal SurfaceTexture (`inputSurface`),
@@ -44,6 +45,8 @@ class Anime4KSurfaceProxy(
         private const val EGL_GL_COLORSPACE_KHR = 0x309D
         private const val EGL_GL_COLORSPACE_BT2020_PQ_EXT = 0x3340
         private const val HDR_FORMAT_TIMEOUT_MS = 2_000L
+        private const val VIEWPORT_PROBE_INTERVAL_MS = 900L
+        private const val VIEWPORT_PROBE_RETRY_MS = 160L
     }
 
     private val glThread = HandlerThread("BiliAnime4K-GL").apply { start() }
@@ -60,6 +63,9 @@ class Anime4KSurfaceProxy(
     private var surfaceTexture: SurfaceTexture? = null
     private var stBufferW: Int = 0
     private var stBufferH: Int = 0
+    private var fittedViewport: VideoViewport? = null
+    private var detectedViewport: VideoViewport? = null
+    private var nextViewportProbeAt = 0L
     private val stMatrix = FloatArray(16)
     private val engine = Anime4KGlEngine(hdr10)
     private var hintedFps = 0f
@@ -396,6 +402,7 @@ class Anime4KSurfaceProxy(
             // IJK paints at SurfaceView pixel coordinates, including the letterbox area.
             if (surfW != stBufferW || surfH != stBufferH) {
                 interpolator.clearPending()
+                resetViewport()
                 stBufferW = surfW
                 stBufferH = surfH
                 surfaceTexture?.setDefaultBufferSize(surfW, surfH)
@@ -412,6 +419,11 @@ class Anime4KSurfaceProxy(
             }
             val rate = config.effectiveFrameRate(landscape)
             val interpolationEnabled = rate != FrameRate.OFF && videoW > 0 && videoH > 0
+            val upscaling = config.mode != SuperResolutionMode.OFF &&
+                !Anime4KChainBuilder.isResolutionBlocked(videoW, videoH) &&
+                config.allowsProcessing(landscape)
+            val area = resolveViewport(videoW, videoH, sarNum, sarDen, surfW, surfH,
+                interpolationEnabled || upscaling)
             val multiplier = config.fixedMultiplier
             val bypass = config.interpolationMode == InterpolationMode.LSFG && config.lsfg.bypass
             if (!interpolationEnabled || bypass) {
@@ -420,15 +432,13 @@ class Anime4KSurfaceProxy(
                 setRefreshHint(rate.fps.toFloat())
             }
             if (interpolationEnabled && arrival != 0L) {
-                val area = VideoViewport.fit(videoW, videoH, sarNum, sarDen, surfW, surfH)
-                val upscaling = config.mode != SuperResolutionMode.OFF &&
-                    !Anime4KChainBuilder.isResolutionBlocked(videoW, videoH) &&
-                    config.allowsProcessing(landscape)
-                val inputW = if (upscaling) area.width else minOf(videoW, area.width)
-                val inputH = if (upscaling) area.height else minOf(videoH, area.height)
+                val inputScale = if (upscaling) 1f else minOf(1f,
+                    maxOf(videoW, videoH).toFloat() / maxOf(area.width, area.height))
+                val inputW = (area.width * inputScale).roundToInt().coerceAtLeast(1)
+                val inputH = (area.height * inputScale).roundToInt().coerceAtLeast(1)
                 val buffered = interpolator.onFrame(rate, config.interpolationMode, multiplier, config.lsfg, timestamp, arrival,
                     videoW, videoH, inputW, inputH, area) { output ->
-                        engine.renderFrame(oesTexId, stMatrix, videoW, videoH, sarNum, sarDen,
+                        engine.renderFrame(oesTexId, stMatrix, videoW, videoH, area,
                             surfW, surfH, landscape, config, output)
                     }
                 if (multiplier != 0 && buffered) {
@@ -450,8 +460,7 @@ class Anime4KSurfaceProxy(
                 stMatrix = stMatrix,
                 videoWidth = videoW,
                 videoHeight = videoH,
-                sarNum = sarNum,
-                sarDen = sarDen,
+                viewport = area,
                 surfaceWidth = surfW,
                 surfaceHeight = surfH,
                 isLandscape = landscape,
@@ -494,8 +503,47 @@ class Anime4KSurfaceProxy(
         }
     }
 
+    private fun resolveViewport(
+        videoW: Int, videoH: Int, sarNum: Int, sarDen: Int, surfaceW: Int, surfaceH: Int,
+        processing: Boolean,
+    ): VideoViewport {
+        val canvas = VideoViewport(0, 0, surfaceW, surfaceH)
+        if (videoW <= 0 || videoH <= 0) return canvas
+
+        val fitted = VideoViewport.fit(videoW, videoH, sarNum, sarDen, surfaceW, surfaceH)
+        if (fitted != fittedViewport) {
+            resetViewport()
+            fittedViewport = fitted
+        }
+        if (fitted == canvas) return fitted
+        if (!processing) {
+            nextViewportProbeAt = 0L
+            return detectedViewport ?: fitted
+        }
+
+        val now = SystemClock.uptimeMillis()
+        if (now >= nextViewportProbeAt) {
+            val result = engine.probeVideoViewport(oesTexId, stMatrix, surfaceW, surfaceH, fitted)
+            nextViewportProbeAt = now + if (result == null) VIEWPORT_PROBE_RETRY_MS else VIEWPORT_PROBE_INTERVAL_MS
+            if (result != null && result != detectedViewport) {
+                detectedViewport = result
+                interpolator.clearPending()
+                Log.i(TAG, "Video viewport ${result.x},${result.y} ${result.width}x${result.height} in ${surfaceW}x${surfaceH}")
+            }
+        }
+        // Until the probe can identify both edges, retain the entire frame as IJK drew it.
+        return detectedViewport ?: canvas
+    }
+
+    private fun resetViewport() {
+        fittedViewport = null
+        detectedViewport = null
+        nextViewportProbeAt = 0L
+    }
+
     private fun destroyWindowSurface() {
         interpolator.clearPending()
+        resetViewport()
         setRefreshHint(0f)
         if (windowSurface != EGL14.EGL_NO_SURFACE) {
             EGL14.eglMakeCurrent(eglDisplay, dummySurface, dummySurface, eglContext)
