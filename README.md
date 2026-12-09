@@ -13,7 +13,7 @@ Bili Video+ 为哔哩哔哩 Android 客户端提供 GPU 实时超分和运动补
 - **悬浮入口**。在模块首页开启后，播放画面上会出现可拖动的 Bili+ 按钮。闲置 3 秒后自动淡化，点按可打开超分与补帧面板。
 - **启用方式可控**。首次使用时超分、补帧、记忆和仅横屏均为关闭，按需要在播放器里开启。
 
-此仓库可以直接构建 Anime4K、SmoothMotion 和 mpvRx。LSFG 的 Android 后端源码也在仓库中，运行时需由构建者提供拥有使用权限的兼容着色器资源，详见下方的构建说明。
+安装发布页的 APK 后，可直接使用 Anime4K、SmoothMotion 和 mpvRx。需要使用 LSFG 时，在模块首页导入自己持有的兼容 `Lossless.dll`。
 
 | 项目 | 规格 |
 | --- | --- |
@@ -57,12 +57,20 @@ UHD 或 DCI 4K 片源走专用 CNN 细节重建路径。根据画质档位选择
 | --- | --- |
 | mpvRx | 默认算法。把 FongMi/mpv `gpu-next` 的运动估计与帧合成改编为 GLES 3.2 着色器，含全局平移估计、双向匹配、重建、转场判定和中间帧合成。用于 SDR，HDR10 下自动使用 SmoothMotion 并沿用所选输出设置。 |
 | SmoothMotion | GPU 上以亮度金字塔进行双向匹配，结合遮挡、置信度和转场处理合成中间帧。支持 SDR 和符合输出条件的 HDR10。 |
-| LSFG | 使用 LSFG 3.1 或 3.1P 以及 Android Vulkan 后端。在共享 EGL 上下文的独立线程预生成中间帧。构建时提供兼容着色器资源后，即可在播放器选择 LSFG。 |
+| LSFG | 使用 LSFG 3.1 或 3.1P 以及 Android Vulkan 后端。在共享 EGL 上下文的独立线程预生成中间帧。请先在模块首页导入兼容的 `Lossless.dll`。 |
 
 - **按目标帧率**可选 48、60、90、120、144、165 FPS，也可在播放器里输入 24–165 的整数。选择「关闭」可停止补帧。源帧率达到目标时，模块按原帧率播放。
 - **固定倍率**可选 2×–8×，输出目标由当前测得的源帧率乘以倍率得到。例如 24 FPS 选 2× 的目标约为 48 FPS。三种算法分别保存输出方式。选固定倍率时，上方目标帧率选项会变灰。
 - **实际帧率**受片源、屏幕刷新率、GPU 性能和系统合成影响。面板的「目标」是设定值，「源」是估计的片源帧率，「提交」统计模块送往视频 Surface 的帧，「补帧」统计提交帧里由模块生成的中间帧。
 - **高分辨率片源**由哔哩哔哩负责解码。模块可按适配后的显示区域合成 4K 及以上片源的中间帧，具体取决于算法和设备。
+
+### 导入 LSFG 着色器
+
+1. 把自己持有的 `Lossless.dll` 复制到手机。
+2. 打开 Bili Video+ 首页，点「导入 Lossless.dll」，在系统文件选择器中选中它。
+3. 看到「已导入」后，强行停止并重开哔哩哔哩，再从「补帧」页选择 LSFG。手机重启后如果播放器提示无法读取资源，打开一次模块首页会重新授予访问权限。
+
+导入需要包含 LSFG 3.1 和 3.1P Vulkan 着色器的兼容文件。模块在手机上提取着色器并保存到私有目录。导入失败时可检查 DLL 版本，或继续使用 SmoothMotion 和 mpvRx。
 
 ### LSFG 参数
 
@@ -102,7 +110,7 @@ UHD 或 DCI 4K 片源走专用 CNN 细节重建路径。根据画质档位选择
 | `app/src/main/java/com/bilivideo/plus/lsfg/` 与 `app/src/main/cpp/` | Kotlin 加载资源与 JNI 库，C++ 桥接 Vulkan、AHardwareBuffer 和 EGL 纹理。`vendor/` 含 LSFG 开源后端与 volk。 |
 | `app/src/main/java/com/bilivideo/plus/ui/` | 模块首页、主题设置、致谢、播放器超分与补帧面板，以及 LSFG 参数控件。 |
 | `app/src/main/assets/` | Anime4K 和 mpvRx 着色器，以及第三方许可与声明。 |
-| `tools/LsfgDll.kt` | 在开发侧生成可选的 LSFG 着色器资源包。 |
+| `app/src/main/java/com/bilivideo/plus/lsfg/LsfgDll.kt` | 读取 DLL 中的 PE 资源并提取 Vulkan 着色器。 |
 
 ### 视频处理流程
 
@@ -134,7 +142,7 @@ gradle :app:assembleDebug
 
 调试 APK 位于 `app/build/outputs/apk/debug/app-debug.apk`。已有完整依赖缓存时可在命令后加 `--offline`。运行 `gradle :app:assembleRelease` 可生成 release APK，安装或分发前须使用自己的发布证书签名。以后同包名覆盖升级须使用相同签名并提高 `versionCode`。
 
-需要在自己的构建中启用 LSFG 时，将有权使用的兼容资源包放到 `app/src/main/assets/lsfg/lsfg-resources-v1.bin`，再运行 Gradle 构建。没有该资源时可使用 SmoothMotion 或 mpvRx 补帧。资源格式与来源见 [LSFG 资源声明](app/src/main/assets/lsfg/NOTICE.md)。
+LSFG 着色器可在安装后从模块首页导入。资源格式与来源见 [LSFG 资源声明](app/src/main/assets/lsfg/NOTICE.md)。
 
 ## 许可证与致谢
 

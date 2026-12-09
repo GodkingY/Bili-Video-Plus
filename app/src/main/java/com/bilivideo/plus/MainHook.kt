@@ -7,6 +7,7 @@ import com.bilivideo.plus.config.Anime4KConfig
 import com.bilivideo.plus.hook.BilibiliPlayerHook
 import com.bilivideo.plus.hook.PlaybackOverlay
 import com.bilivideo.plus.hook.QualityMenuHook
+import com.bilivideo.plus.lsfg.LsfgResources
 import com.bilivideo.plus.shader.ShaderAssetLoader
 import de.robv.android.xposed.IXposedHookLoadPackage
 import de.robv.android.xposed.IXposedHookZygoteInit
@@ -50,6 +51,7 @@ class MainHook : IXposedHookZygoteInit, IXposedHookLoadPackage {
                             val app = param.thisObject as? Application ?: return
                             val isMainProcess = lpparam.processName == BILI_PACKAGE
                             Anime4KConfig.init(app)
+                            LsfgResources.initializeHost(app)
                             PlaybackOverlay.install(app, SELF_PACKAGE)
                             if (isMainProcess) {
                                 QualityMenuHook.install(app)

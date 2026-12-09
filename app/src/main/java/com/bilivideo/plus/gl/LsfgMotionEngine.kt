@@ -36,7 +36,7 @@ internal class LsfgMotionEngine(private val engine: Anime4KGlEngine, private val
 
     fun configure(width: Int, height: Int, hdr: Boolean, options: LsfgOptions, generated: Int) {
         check(worker == null)
-        val shaders = LsfgResources.bundledShaders
+        val shaders = LsfgResources.load()
         LsfgNative.load()
         val format = if (hdr) GLES30.GL_RGB10_A2 else GLES30.GL_RGBA8
         repeat(2) { inputs += checkNotNull(engine.createFbo(width, height, format)) }

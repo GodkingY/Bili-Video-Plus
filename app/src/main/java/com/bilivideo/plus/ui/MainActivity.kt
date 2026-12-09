@@ -14,6 +14,7 @@ import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
@@ -29,8 +30,13 @@ import android.widget.TextView
 import android.widget.Toast
 import com.bilivideo.plus.R
 import com.bilivideo.plus.config.PlaybackOverlaySettings
+import com.bilivideo.plus.lsfg.LsfgResources
 
 class MainActivity : Activity() {
+    private companion object {
+        const val PICK_LSFG_DLL = 206
+    }
+
     // Invoked through the LSPosed activation hook.
     private fun checkModuleActivated(): Boolean = false
 
@@ -59,6 +65,9 @@ class MainActivity : Activity() {
     private val appearancePrefs by lazy { getSharedPreferences("appearance", MODE_PRIVATE) }
     private lateinit var scroll: ScrollView
     private lateinit var palette: Palette
+    private lateinit var lsfgStatus: TextView
+    private lateinit var lsfgImportButton: Button
+    private var importingLsfg = false
     private var creditsDialog: Dialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -75,6 +84,12 @@ class MainActivity : Activity() {
         super.onSaveInstanceState(outState)
         outState.putInt("scroll_y", scroll.scrollY)
         outState.putBoolean("show_credits", creditsDialog?.isShowing == true)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        refreshLsfgImport()
+        LsfgResources.grantPlayerAccess(this)
     }
 
     override fun onDestroy() {
@@ -112,6 +127,7 @@ class MainActivity : Activity() {
         }
         root.addView(playbackCard())
         root.addView(floatingEntryCard(), block(14))
+        root.addView(lsfgImportCard(), block(14))
         root.addView(appearanceCard(appearance), block(14))
         root.addView(text("播放功能", 20f, palette.text, bold = true), block(22))
         root.addView(functionCard(
@@ -122,7 +138,7 @@ class MainActivity : Activity() {
         root.addView(functionCard(
             "运动补帧", palette.cool,
             "支持 SmoothMotion、mpvRx 和 LSFG。可指定目标帧率，也可按片源帧率设定固定倍率。",
-            "LSFG 3.1 和 3.1P 需要在构建时提供着色器资源。选中 LSFG 后，可调整光流精度、性能模式和帧调度。",
+            "在首页导入 Lossless.dll 后即可使用 LSFG 3.1 和 3.1P。选中 LSFG 后，可调整光流精度、性能模式和帧调度。",
         ), block(10))
         root.addView(functionCard(
             "HDR10 与播放器", palette.accent,
@@ -242,6 +258,70 @@ class MainActivity : Activity() {
             "在 LSPosed 启用模块后，重新打开 Bili Video+ 即可设置。"
         }
         addView(paragraph(description, 12f), block(2))
+    }
+
+    private fun lsfgImportCard(): View = card().apply {
+        addView(text("LSFG 着色器", 17f, palette.text, bold = true))
+        lsfgStatus = paragraph("")
+        addView(lsfgStatus, block(5))
+        lsfgImportButton = button("导入 Lossless.dll", action = ::pickLsfgDll)
+        addView(lsfgImportButton, block(8))
+        refreshLsfgImport()
+    }
+
+    private fun refreshLsfgImport() {
+        val imported = LsfgResources.isImported(this)
+        lsfgStatus.text = when {
+            importingLsfg -> "正在读取着色器…"
+            imported -> "已导入。重开哔哩哔哩后，在「补帧」页选择 LSFG。"
+            LsfgResources.hasBundledResources(this) -> "已内置 LSFG 着色器。"
+            else -> "请选择自己持有的兼容 Lossless.dll，在手机上启用 LSFG。"
+        }
+        lsfgImportButton.text = when {
+            importingLsfg -> "正在导入…"
+            imported -> "重新导入 Lossless.dll"
+            else -> "导入 Lossless.dll"
+        }
+        lsfgImportButton.isEnabled = !importingLsfg
+    }
+
+    @Suppress("DEPRECATION")
+    private fun pickLsfgDll() {
+        val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+            addCategory(Intent.CATEGORY_OPENABLE)
+            type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        try {
+            startActivityForResult(intent, PICK_LSFG_DLL)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "未找到系统文件选择器", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    @Deprecated("Activity result callback for the system file picker")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != PICK_LSFG_DLL || resultCode != RESULT_OK) return
+        val document = data?.data ?: return
+        importingLsfg = true
+        refreshLsfgImport()
+        val app = applicationContext
+        Thread({
+            val result = runCatching { LsfgResources.importDll(app, document) }
+            result.exceptionOrNull()?.let { Log.w("BiliVideoPlus", "Could not import the LSFG DLL", it) }
+            runOnUiThread {
+                importingLsfg = false
+                if (!isDestroyed) refreshLsfgImport()
+                val message = if (result.isSuccess) {
+                    "导入成功，请重开哔哩哔哩"
+                } else {
+                    "导入失败。请选择包含 Vulkan 着色器的兼容 Lossless.dll。"
+                }
+                Toast.makeText(app, message, Toast.LENGTH_LONG).show()
+            }
+        }, "BiliVideoPlus-LSFG-Import").start()
     }
 
     private fun appearanceCard(appearance: Appearance): View = card().apply {

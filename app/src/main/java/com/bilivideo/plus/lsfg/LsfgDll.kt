@@ -1,19 +1,11 @@
 package com.bilivideo.plus.lsfg
 
 import java.io.DataOutputStream
-import java.io.File
+import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.io.OutputStream
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-
-fun main(args: Array<String>) {
-    require(args.size == 2) { "Usage: LsfgDllKt <Lossless.dll> <lsfg-resources-v1.bin>" }
-    val input = File(args[0])
-    require(input.isFile && input.length() <= LsfgDll.MAX_BYTES) { "Invalid DLL file: $input" }
-    val bundle = java.io.ByteArrayOutputStream()
-    LsfgDll.extract(input.readBytes(), bundle)
-    File(args[1]).writeBytes(bundle.toByteArray())
-}
 
 /** Reads PE RCDATA as data. No Windows executable code is loaded. */
 internal object LsfgDll {
@@ -24,11 +16,26 @@ internal object LsfgDll {
     private const val HEADER_WORDS = 5
     const val MAX_BYTES = 32 * 1024 * 1024
 
+    fun readBounded(input: InputStream): ByteArray {
+        val result = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        while (true) {
+            val count = input.read(buffer)
+            if (count == -1) break
+            require(result.size() + count <= MAX_BYTES) { "文件超过 32 MB" }
+            result.write(buffer, 0, count)
+        }
+        return result.toByteArray()
+    }
+
     fun extract(dll: ByteArray, output: OutputStream) {
         val pe = PeResources(dll)
         val bundle = DataOutputStream(output)
+        var totalBytes = 0
         for (id in (304..351) + (353..400)) {
             val shader = pe.read(id)
+            totalBytes += 8 + shader.size
+            require(totalBytes <= MAX_BYTES) { "着色器资源超过 32 MB" }
             normalizeBindings(shader, id)
             bundle.writeInt(id)
             bundle.writeInt(shader.size)

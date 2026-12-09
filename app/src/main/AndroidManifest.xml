@@ -30,6 +30,12 @@
             android:name="xposedscope"
             android:resource="@array/xposed_scope" />
 
+        <provider
+            android:name=".lsfg.LsfgResourceProvider"
+            android:authorities="${applicationId}.lsfg"
+            android:exported="true"
+            android:grantUriPermissions="true" />
+
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
