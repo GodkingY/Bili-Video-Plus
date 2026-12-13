@@ -5,6 +5,7 @@ import android.content.Context
 import android.util.Log
 import com.bilivideo.plus.config.Anime4KConfig
 import com.bilivideo.plus.hook.BilibiliPlayerHook
+import com.bilivideo.plus.hook.PiliPlusPlayer
 import com.bilivideo.plus.hook.PlaybackOverlay
 import com.bilivideo.plus.hook.QualityMenuHook
 import com.bilivideo.plus.lsfg.LsfgResources
@@ -19,7 +20,6 @@ import de.robv.android.xposed.callbacks.XC_LoadPackage
 class MainHook : IXposedHookZygoteInit, IXposedHookLoadPackage {
     companion object {
         private const val TAG = "BiliAnime4K"
-        private const val BILI_PACKAGE = "tv.danmaku.bili"
         private const val SELF_PACKAGE = "com.bilivideo.plus"
     }
 
@@ -29,8 +29,8 @@ class MainHook : IXposedHookZygoteInit, IXposedHookLoadPackage {
     }
 
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
-        when (lpparam.packageName) {
-            SELF_PACKAGE -> {
+        when {
+            lpparam.packageName == SELF_PACKAGE -> {
                 XposedHelpers.findAndHookMethod(
                     "com.bilivideo.plus.ui.MainActivity",
                     lpparam.classLoader,
@@ -38,8 +38,10 @@ class MainHook : IXposedHookZygoteInit, IXposedHookLoadPackage {
                     XC_MethodReplacement.returnConstant(true)
                 )
             }
-            BILI_PACKAGE -> {
+            BiliClient.entries.any { it.packageName == lpparam.packageName } -> {
                 Log.i(TAG, "Injecting into ${lpparam.packageName} (process=${lpparam.processName})")
+                val piliPlus = lpparam.packageName == BiliClient.PILI_PLUS.packageName
+                if (piliPlus && lpparam.processName != lpparam.packageName) return
 
                 // Use the host's resources once its application context is available.
                 XposedHelpers.findAndHookMethod(
@@ -49,11 +51,13 @@ class MainHook : IXposedHookZygoteInit, IXposedHookLoadPackage {
                     object : XC_MethodHook() {
                         override fun afterHookedMethod(param: MethodHookParam) {
                             val app = param.thisObject as? Application ?: return
-                            val isMainProcess = lpparam.processName == BILI_PACKAGE
+                            val isMainProcess = lpparam.processName == lpparam.packageName
                             Anime4KConfig.init(app)
                             LsfgResources.initializeHost(app)
                             PlaybackOverlay.install(app, SELF_PACKAGE)
-                            if (isMainProcess) {
+                            if (piliPlus) {
+                                PiliPlusPlayer.install(app)
+                            } else if (isMainProcess) {
                                 QualityMenuHook.install(app)
                             }
                         }
@@ -61,7 +65,7 @@ class MainHook : IXposedHookZygoteInit, IXposedHookLoadPackage {
                 )
 
                 // Hook IjkMediaPlayer in both main process and :ijkservice
-                BilibiliPlayerHook.install(lpparam.classLoader)
+                if (!piliPlus) BilibiliPlayerHook.install(lpparam.classLoader)
             }
         }
     }

@@ -7,6 +7,8 @@ import android.util.Log
 import com.bilivideo.plus.config.FrameRate
 import com.bilivideo.plus.config.InterpolationMode
 import com.bilivideo.plus.config.LsfgOptions
+import com.bilivideo.plus.lsfg.LsfgResourceException
+import com.bilivideo.plus.lsfg.LsfgResources
 import io.github.ivorisnoob.smoothmotion.core.ComputeMotionEngine
 import io.github.ivorisnoob.smoothmotion.core.GlFrame
 import io.github.ivorisnoob.smoothmotion.core.MotionGl
@@ -70,6 +72,8 @@ internal class FrameInterpolator(
     private var built = false
     private var failed = false
     private var failureDetail: String? = null
+    private var failedImportVersion = 0L
+    private var nextImportCheck = 0L
     private var motionReference = 0L
     private var motionBefore = 0L
     private var motionAfter = 0L
@@ -118,6 +122,10 @@ internal class FrameInterpolator(
         ) {
             InterpolationMode.REALTIME
         } else requestedMode
+        if (activeMode == InterpolationMode.LSFG && nextImportCheck != 0L && arrival >= nextImportCheck) {
+            nextImportCheck = arrival + SECOND
+            if (LsfgResources.playerImportVersion() != failedImportVersion) reset()
+        }
         val engineChanged = mode != activeMode
         val optionsChanged = activeMode == InterpolationMode.LSFG && lsfgOptions != options
         if (target != rate || fixedMultiplier != multiplier || engineChanged || optionsChanged) {
@@ -371,6 +379,10 @@ internal class FrameInterpolator(
         Log.e(TAG, "$mode motion rendering failed, falling back to original frames", error)
         failed = true
         failureDetail = error.message?.take(140)
+        if (error is LsfgResourceException) {
+            failedImportVersion = LsfgResources.playerImportVersion()
+            nextImportCheck = System.nanoTime() + SECOND
+        }
         clearOutput()
         clearBuffers()
         releaseMotion()
@@ -434,6 +446,7 @@ internal class FrameInterpolator(
         clearBuffers()
         failed = false
         failureDetail = null
+        nextImportCheck = 0L
         windowStart = 0L
         submitted = 0
         generated = 0

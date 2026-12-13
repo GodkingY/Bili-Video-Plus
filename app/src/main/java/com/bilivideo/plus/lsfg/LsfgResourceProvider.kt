@@ -11,11 +11,10 @@ class LsfgResourceProvider : ContentProvider() {
     override fun onCreate() = true
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        if (callingPackage != LsfgResources.PLAYER_PACKAGE) {
-            throw SecurityException("LSFG resources are restricted to the Bilibili player")
-        }
+        val app = checkNotNull(context)
+        LsfgResources.requirePlayerCaller(app)
         if (uri != LsfgResources.uri || mode != "r") throw FileNotFoundException()
-        return LsfgResources.openImported(checkNotNull(context))
+        return LsfgResources.openImported(app)
     }
 
     override fun query(uri: Uri, projection: Array<out String>?, selection: String?,

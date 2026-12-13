@@ -14,6 +14,10 @@ import android.graphics.drawable.RippleDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
@@ -28,6 +32,7 @@ import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
 import android.widget.Toast
+import com.bilivideo.plus.BiliClient
 import com.bilivideo.plus.R
 import com.bilivideo.plus.config.PlaybackOverlaySettings
 import com.bilivideo.plus.lsfg.LsfgResources
@@ -68,6 +73,7 @@ class MainActivity : Activity() {
     private lateinit var lsfgStatus: TextView
     private lateinit var lsfgImportButton: Button
     private var importingLsfg = false
+    private var authorizedClients = emptyList<BiliClient>()
     private var creditsDialog: Dialog? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -88,8 +94,8 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        authorizedClients = LsfgResources.grantPlayerAccess(this)
         refreshLsfgImport()
-        LsfgResources.grantPlayerAccess(this)
     }
 
     override fun onDestroy() {
@@ -138,7 +144,7 @@ class MainActivity : Activity() {
         root.addView(functionCard(
             "运动补帧", palette.cool,
             "支持 SmoothMotion、mpvRx 和 LSFG。可指定目标帧率，也可按片源帧率设定固定倍率。",
-            "在首页导入 Lossless.dll 后即可使用 LSFG 3.1 和 3.1P。选中 LSFG 后，可调整光流精度、性能模式和帧调度。",
+            "可在首页或播放器内导入 Lossless.dll，使用 LSFG 3.1 和 3.1P。选中 LSFG 后，可调整光流精度、性能模式和帧调度。",
         ), block(10))
         root.addView(functionCard(
             "HDR10 与播放器", palette.accent,
@@ -151,6 +157,21 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER
         }, block(24))
         root.addView(button("参考项目与致谢", action = ::showProjectCredits), block(8))
+        val author = "酷安@孤风浅飘"
+        root.addView(text("", 14f, palette.secondary).apply {
+            text = SpannableString("作者：$author").apply {
+                val start = length - author.length
+                setSpan(ForegroundColorSpan(palette.accent), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                setSpan(StyleSpan(Typeface.BOLD), start, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            }
+            gravity = Gravity.CENTER
+            minimumHeight = dp(48)
+            isFocusable = true
+            background = RippleDrawable(
+                ColorStateList.valueOf(tinted(palette.accent)), null, rounded(Color.WHITE, 12),
+            )
+            setOnClickListener { openLink("http://www.coolapk.com/u/3988231", "com.coolapk.market") }
+        }, block(8))
         val width = minOf(resources.displayMetrics.widthPixels, dp(620))
         scroll.addView(root, FrameLayout.LayoutParams(
             width, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.CENTER_HORIZONTAL,
@@ -213,10 +234,18 @@ class MainActivity : Activity() {
         }, block(16))
         if (!activated) {
             addView(paragraph(
-                "在 LSPosed 启用「${getString(R.string.app_name)}」，勾选「哔哩哔哩」作用域，然后强行停止并重开哔哩哔哩。",
+                "在 LSPosed 启用「${getString(R.string.app_name)}」，勾选下方要使用的客户端，然后强行停止并重开对应客户端。",
             ), block(8))
         }
-        addView(button("打开哔哩哔哩", emphasized = true, action = ::launchBilibili), block(14))
+        BiliClient.entries.chunked(2).forEachIndexed { row, clients ->
+            addView(horizontal().apply {
+                clients.forEachIndexed { index, client ->
+                    val launchButton = button(client.label, emphasized = true) { launchBilibili(client) }
+                    launchButton.contentDescription = "打开${client.label}"
+                    addView(launchButton, cell(if (index == 0) 0 else 8))
+                }
+            }, block(if (row == 0) 14 else 8))
+        }
         addView(paragraph(
             "横屏播放时，打开「清晰度 → ${getString(R.string.app_name)}」，在「超分」和「补帧」两页分别设置。",
             12f,
@@ -273,7 +302,11 @@ class MainActivity : Activity() {
         val imported = LsfgResources.isImported(this)
         lsfgStatus.text = when {
             importingLsfg -> "正在读取着色器…"
-            imported -> "已导入。重开哔哩哔哩后，在「补帧」页选择 LSFG。"
+            imported && authorizedClients.isNotEmpty() -> {
+                val labels = authorizedClients.joinToString("、") { it.label }
+                "已授予${labels}读取权限。若仍提示缺少着色器，请在对应播放器的「补帧 → LSFG」中导入。"
+            }
+            imported -> "已保存着色器。打开对应客户端可重试授权，也可在播放器的「补帧 → LSFG」中导入。"
             LsfgResources.hasBundledResources(this) -> "已内置 LSFG 着色器。"
             else -> "请选择自己持有的兼容 Lossless.dll，在手机上启用 LSFG。"
         }
@@ -313,11 +346,12 @@ class MainActivity : Activity() {
             result.exceptionOrNull()?.let { Log.w("BiliVideoPlus", "Could not import the LSFG DLL", it) }
             runOnUiThread {
                 importingLsfg = false
+                result.onSuccess { authorizedClients = it }
                 if (!isDestroyed) refreshLsfgImport()
-                val message = if (result.isSuccess) {
-                    "导入成功，请重开哔哩哔哩"
-                } else {
-                    "导入失败。请选择包含 Vulkan 着色器的兼容 Lossless.dll。"
+                val message = when {
+                    result.isFailure -> "导入失败。请选择包含 Vulkan 着色器的兼容 Lossless.dll。"
+                    authorizedClients.isEmpty() -> "着色器已保存。请从首页打开客户端以重新授权。"
+                    else -> "着色器已导入，已授权${authorizedClients.joinToString("、") { it.label }}"
                 }
                 Toast.makeText(app, message, Toast.LENGTH_LONG).show()
             }
@@ -396,11 +430,7 @@ class MainActivity : Activity() {
         addView(text(project.name, 15f, palette.text, bold = true))
         addView(paragraph(project.contribution), block(4))
         addView(button(project.address.removePrefix("https://").trimEnd('/')) {
-            try {
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(project.address)))
-            } catch (_: ActivityNotFoundException) {
-                Toast.makeText(this@MainActivity, "未找到可打开链接的浏览器", Toast.LENGTH_SHORT).show()
-            }
+            openLink(project.address)
         }.apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             setTextColor(palette.accent)
@@ -408,17 +438,36 @@ class MainActivity : Activity() {
         }, block(8))
     }
 
-    private fun launchBilibili() {
-        val intent = packageManager.getLaunchIntentForPackage("tv.danmaku.bili")
+    private fun openLink(address: String, preferredPackage: String? = null) {
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(address))
+        if (preferredPackage != null) {
+            try {
+                startActivity(Intent(intent).setPackage(preferredPackage))
+                return
+            } catch (_: ActivityNotFoundException) {
+                // Let Android open the web URL when the client is unavailable.
+            }
+        }
+        try {
+            startActivity(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "未找到可打开链接的浏览器", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun launchBilibili(client: BiliClient) {
+        val intent = packageManager.getLaunchIntentForPackage(client.packageName)
         if (intent != null) {
             try {
+                authorizedClients = LsfgResources.grantPlayerAccess(this)
+                refreshLsfgImport()
                 startActivity(intent)
                 return
             } catch (_: ActivityNotFoundException) {
                 // The client can be disabled or removed between the query and launch.
             }
         }
-        Toast.makeText(this, "未找到哔哩哔哩客户端", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "未安装该版本", Toast.LENGTH_SHORT).show()
     }
 
     private fun card() = LinearLayout(this).apply {

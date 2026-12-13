@@ -1,5 +1,6 @@
 package com.bilivideo.plus.ui
 
+import android.app.Activity
 import android.app.AlertDialog
 import android.content.Context
 import android.content.res.ColorStateList
@@ -10,17 +11,24 @@ import android.graphics.drawable.RippleDrawable
 import android.os.Handler
 import android.os.Looper
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
 import android.util.TypedValue
+import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.View
 import android.view.ViewTreeObserver
 import android.view.WindowManager
+import android.widget.Button
 import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.PopupMenu
 import android.widget.ScrollView
 import android.widget.Switch
 import android.widget.TextView
+import com.bilivideo.plus.BiliClient
 import com.bilivideo.plus.config.Anime4KConfig
 import com.bilivideo.plus.config.Anime4KState
 import com.bilivideo.plus.config.FrameRate
@@ -31,9 +39,27 @@ import com.bilivideo.plus.config.SuperResolutionQuality
 import com.bilivideo.plus.config.TargetResolution
 import com.bilivideo.plus.gl.RenderStats
 import com.bilivideo.plus.gl.InterpolationStatus
+import com.bilivideo.plus.hook.PlayerLsfgImport
 import java.util.Locale
 
 internal const val VIDEO_PLUS_TITLE = "Bili Video+"
+
+internal fun panelSwitch(context: Context): Switch {
+    if (context.packageName != BiliClient.PILI_PLUS.packageName) return Switch(context)
+
+    // PiliPlus's Flutter activity theme supplies text but no visible switch artwork.
+    val themed = ContextThemeWrapper(context, android.R.style.Theme_Material)
+    val states = arrayOf(intArrayOf(android.R.attr.state_checked), intArrayOf())
+    val density = context.resources.displayMetrics.density
+    return Switch(themed).apply {
+        showText = false
+        switchMinWidth = (48 * density).toInt()
+        switchPadding = (8 * density).toInt()
+        gravity = Gravity.CENTER_VERTICAL
+        thumbTintList = ColorStateList(states, intArrayOf(0xFFFF8FB6.toInt(), Color.WHITE))
+        trackTintList = ColorStateList(states, intArrayOf(0xFFB54672.toInt(), 0xFF787C88.toInt()))
+    }
+}
 
 /** Playback controls hosted in Bilibili's Activity context. */
 class Anime4KPanelView(
@@ -55,6 +81,7 @@ class Anime4KPanelView(
     private val frameRateChips = LinkedHashMap<FrameRate, TextView>()
     private val interpolationChips = LinkedHashMap<InterpolationMode, TextView>()
     private val lsfgSettings = LsfgSettingsView(context)
+    private val playerImportButton = createPlayerImportButton()
     private val outputChip = createChip("") { showOutputChoices() }
     private val interpolationOffChip = createChip("关闭") { toggleInterpolation() }
     private val customRateChip = createChip("自定义 FPS") { showCustomRateDialog() }
@@ -156,6 +183,7 @@ class Anime4KPanelView(
             })
         }
         rateCard.addView(algorithmRow, marginTop(6))
+        rateCard.addView(playerImportButton, marginTop(10))
 
         val outputRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -312,6 +340,30 @@ class Anime4KPanelView(
         return row
     }
 
+    private fun createPlayerImportButton() = Button(context).apply {
+        val condition = "首页导入不生效时"
+        isAllCaps = false
+        gravity = Gravity.CENTER
+        textSize = 14f
+        setTextColor(Color.argb(220, 255, 255, 255))
+        text = SpannableString("${condition}在此导入dll").apply {
+            val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+            setSpan(StyleSpan(Typeface.BOLD), condition.length, length, flags)
+            setSpan(ForegroundColorSpan(Color.rgb(255, 164, 196)), condition.length, length, flags)
+        }
+        setPadding(dp(12), dp(8), dp(12), dp(8))
+        minimumHeight = dp(48)
+        backgroundTintList = null
+        stateListAnimator = null
+        val radius = dp(11).toFloat()
+        background = RippleDrawable(
+            ColorStateList.valueOf(Color.argb(45, 255, 143, 182)),
+            roundedRect(Color.argb(22, 255, 143, 182), radius, Color.argb(95, 255, 143, 182), dp(1)),
+            roundedRect(Color.WHITE, radius),
+        )
+        setOnClickListener { (this@Anime4KPanelView.context as? Activity)?.let(PlayerLsfgImport::pick) }
+    }
+
     private fun createChip(label: String, onClick: () -> Unit): TextView {
         return TextView(context).apply {
             text = label
@@ -356,7 +408,7 @@ class Anime4KPanelView(
             setTextColor(Color.argb(145, 255, 255, 255))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11.5f)
         })
-        val sw = Switch(context).apply {
+        val sw = panelSwitch(context).apply {
             setOnCheckedChangeListener { _, isChecked -> onToggle(isChecked) }
         }
         row.addView(textCol)
@@ -498,6 +550,7 @@ class Anime4KPanelView(
             styleChip(chip, s.interpolationMode == mode)
         }
         lsfgSettings.visibility = if (showLsfgSettings) View.VISIBLE else View.GONE
+        playerImportButton.visibility = if (showLsfgSettings && context is Activity) View.VISIBLE else View.GONE
         if (showLsfgSettings) lsfgSettings.bind(s.lsfg)
 
         descText.text = s.mode.description

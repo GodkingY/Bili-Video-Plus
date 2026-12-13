@@ -24,6 +24,7 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.widget.Button
 import android.widget.FrameLayout
+import com.bilivideo.plus.BiliClient
 import com.bilivideo.plus.config.PlaybackOverlaySettings
 import de.robv.android.xposed.XSharedPreferences
 import kotlin.math.abs
@@ -74,6 +75,7 @@ internal class PlaybackOverlay private constructor(modulePackage: String) : Appl
         hideEntry()
         handler.removeCallbacks(update)
         this.activity = activity
+        if (activity.packageName == BiliClient.PILI_PLUS.packageName) PiliPlusMenu.resume(activity)
         val enabled = try {
             preferences.reload()
             preferences.file.canRead() && preferences.getBoolean(PlaybackOverlaySettings.ENABLED, false)
@@ -86,6 +88,7 @@ internal class PlaybackOverlay private constructor(modulePackage: String) : Appl
 
     override fun onActivityPaused(activity: Activity) {
         QualityMenuHook.dismissSettings(activity)
+        if (activity.packageName == BiliClient.PILI_PLUS.packageName) PiliPlusMenu.pause(activity)
         if (this.activity !== activity) return
         this.activity = null
         handler.removeCallbacks(update)
@@ -103,7 +106,12 @@ internal class PlaybackOverlay private constructor(modulePackage: String) : Appl
         if (activity.isFinishing || activity.isInPictureInPictureMode || !root.isShown) return hideEntry()
         val screen = safeBounds(root)
         val video = Rect()
-        findVideoBounds(root, isVideoPage(activity), screen, video)
+        if (activity.packageName == BiliClient.PILI_PLUS.packageName) {
+            if (!PiliPlusPlayer.playing || PiliPlusMenu.visible) return hideEntry()
+            video.set(screen)
+        } else {
+            findVideoBounds(root, isVideoPage(activity), screen, video)
+        }
         if (video.isEmpty) return hideEntry()
 
         val size = root.dp(48)

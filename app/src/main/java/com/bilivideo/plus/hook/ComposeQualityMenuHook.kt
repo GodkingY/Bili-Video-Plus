@@ -3,6 +3,7 @@ package com.bilivideo.plus.hook
 import android.content.Context
 import android.util.Log
 import android.view.View
+import com.bilivideo.plus.BiliClient
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.XposedHelpers
@@ -22,28 +23,33 @@ internal object ComposeQualityMenuHook {
         var inserted = false
     }
 
-    fun install(classLoader: ClassLoader, viewFactory: (Context) -> View) {
+    fun install(context: Context, viewFactory: (Context) -> View) {
+        val classLoader = context.classLoader
         val panelClass = XposedHelpers.findClassIfExists(PANEL_CLASS, classLoader) ?: return
         val hooks = mutableListOf<XC_MethodHook.Unhook>()
         try {
             val composerClass = classLoader.loadClass("androidx.compose.runtime.Composer")
-            val modifierClass = classLoader.loadClass("androidx.compose.ui.Modifier")
-            val rootMethod = panelClass.declaredMethods.single { method ->
-                method.returnType == Void.TYPE &&
-                    method.parameterTypes.contentEquals(
-                        arrayOf(modifierClass, composerClass, Int::class.javaPrimitiveType)
-                    )
+            // International 6.10.0 minifies Compose, including Modifier and AndroidView.
+            val international = context.packageName == BiliClient.INTERNATIONAL.packageName &&
+                panelClass.declaredMethods.any { it.parameterTypes.firstOrNull()?.name == "auo0" }
+            val modifierClass = classLoader.loadClass(if (international) "auo0" else "androidx.compose.ui.Modifier")
+            // HD 2.5.0 keeps a second Int mask for default arguments after Composer.
+            val composables = panelClass.declaredMethods.filter { method ->
+                val types = method.parameterTypes
+                val composerIndex = types.indexOf(composerClass)
+                !Modifier.isStatic(method.modifiers) && method.returnType == Void.TYPE &&
+                    composerIndex >= 1 && modifierClass in types &&
+                    types.lastIndex - composerIndex in 1..2 &&
+                    (composerIndex + 1..types.lastIndex).all { types[it] == Int::class.javaPrimitiveType }
+            }
+            val rootMethod = composables.single { method ->
+                method.parameterTypes[0] == modifierClass && method.parameterTypes[1] == composerClass
             }
             // Includes automatic quality, quality groups and individual qualities. The
             // latter two also supply the entry when the host hides automatic quality.
-            val rowMethods = panelClass.declaredMethods.filter { method ->
-                val types = method.parameterTypes
-                !Modifier.isStatic(method.modifiers) && method.returnType == Void.TYPE &&
-                    types.size >= 5 && types[types.size - 2] == composerClass &&
-                    types.last() == Int::class.javaPrimitiveType && modifierClass in types
-            }
+            val rowMethods = composables.filter { it.parameterTypes.indexOf(composerClass) >= 3 }
             check(rowMethods.isNotEmpty()) { "No Compose quality rows found" }
-            val bridge = AndroidViewBridge(classLoader, composerClass, modifierClass, viewFactory)
+            val bridge = AndroidViewBridge(classLoader, composerClass, modifierClass, international, viewFactory)
             val currentFrame = ThreadLocal<CompositionFrame>()
             hooks += XposedBridge.hookMethod(rootMethod, object : XC_MethodHook() {
                 override fun beforeHookedMethod(param: MethodHookParam) {
@@ -57,7 +63,7 @@ internal object ComposeQualityMenuHook {
                 }
             })
             rowMethods.forEach { method ->
-                val composerIndex = method.parameterTypes.size - 2
+                val composerIndex = method.parameterTypes.indexOf(composerClass)
                 hooks += XposedBridge.hookMethod(method, object : XC_MethodHook() {
                     override fun beforeHookedMethod(param: MethodHookParam) {
                         val frame = currentFrame.get() ?: return
@@ -80,25 +86,37 @@ internal object ComposeQualityMenuHook {
         classLoader: ClassLoader,
         composerClass: Class<*>,
         modifierClass: Class<*>,
+        private val international: Boolean,
         viewFactory: (Context) -> View,
     ) {
         private val functionClass = classLoader.loadClass("kotlin.jvm.functions.Function1")
-        private val unit = classLoader.loadClass("kotlin.Unit").getField("INSTANCE").get(null)
+        private val unit = classLoader.loadClass("kotlin.Unit")
+            .getField(if (international) "a" else "INSTANCE").get(null)
         private val startGroup: Method = composerClass.getMethod(
-            "startReplaceableGroup", Int::class.javaPrimitiveType
+            if (international) "B" else "startReplaceableGroup", Int::class.javaPrimitiveType
         )
-        private val endGroup: Method = composerClass.getMethod("endReplaceableGroup")
-        private val androidView = classLoader.loadClass(
-            "androidx.compose.ui.viewinterop.AndroidView_androidKt"
-        ).getDeclaredMethod(
-            "AndroidView", functionClass, modifierClass, functionClass, composerClass,
-            Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
-        )
-        private val modifier = classLoader.loadClass(
-            "androidx.compose.foundation.layout.SizeKt"
-        ).getMethod("fillMaxWidth", modifierClass, Float::class.javaPrimitiveType).invoke(
-            null, modifierClass.getField("Companion").get(null), 1f
-        )
+        private val endGroup: Method = composerClass.getMethod(if (international) "M" else "endReplaceableGroup")
+        private val androidView = if (international) {
+            // The optimized overload takes the changed/default masks first.
+            classLoader.loadClass("oo2").getDeclaredMethod(
+                "a", Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+                modifierClass, composerClass, functionClass, functionClass,
+            )
+        } else {
+            classLoader.loadClass("androidx.compose.ui.viewinterop.AndroidView_androidKt").getDeclaredMethod(
+                "AndroidView", functionClass, modifierClass, functionClass, composerClass,
+                Int::class.javaPrimitiveType, Int::class.javaPrimitiveType,
+            )
+        }
+        private val modifier = if (international) {
+            val companion = classLoader.loadClass("auo0\$a").getField("b").get(null)
+            classLoader.loadClass("ora1").getMethod("f", modifierClass, Float::class.javaPrimitiveType)
+                .invoke(null, companion, 1f)
+        } else {
+            classLoader.loadClass("androidx.compose.foundation.layout.SizeKt")
+                .getMethod("fillMaxWidth", modifierClass, Float::class.javaPrimitiveType)
+                .invoke(null, modifierClass.getField("Companion").get(null), 1f)
+        }
         private val factory = hostFunction { argument ->
             viewFactory(argument as Context).also {
                 Log.i(TAG, "Added Anime4K to the Compose quality menu")
@@ -109,7 +127,11 @@ internal object ComposeQualityMenuHook {
         fun compose(composer: Any) {
             startGroup.invoke(composer, OPTION_GROUP)
             try {
-                androidView.invoke(null, factory, modifier, update, composer, 0, 0)
+                if (international) {
+                    androidView.invoke(null, 0, 0, modifier, composer, factory, update)
+                } else {
+                    androidView.invoke(null, factory, modifier, update, composer, 0, 0)
+                }
             } finally {
                 endGroup.invoke(composer)
             }

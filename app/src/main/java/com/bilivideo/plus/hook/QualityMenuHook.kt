@@ -20,6 +20,7 @@ import android.view.WindowManager
 import android.widget.LinearLayout
 import android.widget.RelativeLayout
 import android.widget.TextView
+import com.bilivideo.plus.BiliClient
 import com.bilivideo.plus.config.Anime4KConfig
 import com.bilivideo.plus.config.Anime4KState
 import com.bilivideo.plus.config.FrameRate
@@ -37,7 +38,7 @@ object QualityMenuHook {
 
     fun install(context: Context) {
         installLegacyMenu(context)
-        ComposeQualityMenuHook.install(context.classLoader) { hostContext ->
+        ComposeQualityMenuHook.install(context) { hostContext ->
             QualityOptionView(hostContext, compact = true) {
                 hostContext.findActivity()?.let(::showSettings)
             }
@@ -125,9 +126,10 @@ object QualityMenuHook {
         val dialog = Dialog(activity)
         dialog.setOwnerActivity(activity)
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE)
-        dialog.setContentView(
-            Anime4KPanelView(activity, BilibiliPlayerHook::getLatestStats, dialog::dismiss)
-        )
+        val stats = if (activity.packageName == BiliClient.PILI_PLUS.packageName) {
+            PiliPlusPlayer::getLatestStats
+        } else BilibiliPlayerHook::getLatestStats
+        dialog.setContentView(Anime4KPanelView(activity, stats, dialog::dismiss))
         dialog.setCanceledOnTouchOutside(true)
         dialog.setOnDismissListener {
             if (currentDialog === dialog) currentDialog = null

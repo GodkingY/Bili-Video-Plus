@@ -2,26 +2,29 @@
 
 # Bili Video+
 
-Bili Video+ 为哔哩哔哩 Android 客户端提供 GPU 实时超分和运动补帧。设置可以从播放器的「清晰度 → Bili Video+」或播放画面上的悬浮按钮打开。
+Bili Video+ 是一款 Android LSPosed 模块，为哔哩哔哩国内版、国际版、HD 版和 PiliPlus 提供 GPU 实时超分和运动补帧。横屏播放时打开「清晰度 → Bili Video+」即可设置，也可以在模块首页开启悬浮入口。
 
-[下载 Bili Video+ 1.0 APK](https://github.com/GodkingY/Bili-Video-Plus/releases/tag/v1.0)
+[下载 1.2.0 APK](https://github.com/GodkingY/Bili-Video-Plus/releases/download/v1.2.0/Bili-Video-Plus-1.2.0.apk) · [版本说明与源码](https://github.com/GodkingY/Bili-Video-Plus/releases/tag/v1.2.0) · 作者：[酷安@孤风浅飘](http://www.coolapk.com/u/3988231)
 
 ## 功能亮点
 
 - **Anime4K 超分**。提供 A、B、C 及其增强模式，支持线条加深、细化和去模糊。4K 片源也可以用专用 CNN 重建细节。
-- **可调运动补帧**。支持 SmoothMotion 和 mpvRx，可选 24–165 FPS 目标帧率或 2×–8× 固定倍率。实际呈现帧率取决于设备性能和屏幕刷新率。
+- **可调运动补帧**。支持 mpvRx、SmoothMotion 和 LSFG，可选 24–165 FPS 目标帧率或 2×–8× 固定倍率。实际呈现帧率取决于片源、设备性能和屏幕刷新率。
 - **超分与补帧联动**。两项可以独立开启，同时使用时先超分，再用增强后的画面生成中间帧。
-- **HDR10 播放**。兼容设备可在增强画面时保留 10 位 BT.2020 PQ 输出。
+- **HDR10 播放**。官方客户端在兼容设备上可保留 10 位 BT.2020 PQ 输出。PiliPlus 使用 8 位 RGB 视频纹理。
 - **悬浮入口**。在模块首页开启后，播放画面上会出现可拖动的 Bili+ 按钮。闲置 3 秒后自动淡化，点按可打开超分与补帧面板。
 - **启用方式可控**。首次使用时超分、补帧、记忆和仅横屏均为关闭，按需要在播放器里开启。
 
-安装发布页的 APK 后，可直接使用 Anime4K、SmoothMotion 和 mpvRx。需要使用 LSFG 时，在模块首页导入自己持有的兼容 `Lossless.dll`。
+安装后可直接使用 Anime4K、SmoothMotion 和 mpvRx。需要使用 LSFG 时，在模块首页或播放器内导入自己持有的兼容 `Lossless.dll`。
 
 | 项目 | 规格 |
 | --- | --- |
-| 正式版 | `1.0`，`versionCode` 为 `1` |
+| 当前源码版本 | `1.2.0`，`versionCode` 为 `3` |
 | 模块包名 | `com.bilivideo.plus` |
-| 哔哩哔哩作用域 | `tv.danmaku.bili` |
+| 哔哩哔哩国内版作用域 | `tv.danmaku.bili` |
+| 哔哩哔哩国际版作用域 | `com.bilibili.app.in` |
+| 哔哩哔哩 HD 版作用域 | `tv.danmaku.bilibilihd` |
+| [PiliPlus](https://github.com/bggRGjQaUbCoE/PiliPlus/releases) 作用域 | `com.example.piliplus` |
 | 平台 | Android 7.0（API 24）或以上，ARM64 |
 | GPU | Anime4K 使用 OpenGL ES 3.0，SmoothMotion 和 mpvRx 补帧使用 OpenGL ES 3.2 |
 | LSFG | Android 10（API 29）或以上，需兼容 Vulkan 与 EGL / AHardwareBuffer 互操作 |
@@ -29,14 +32,20 @@ Bili Video+ 为哔哩哔哩 Android 客户端提供 GPU 实时超分和运动补
 
 ## 安装与使用
 
-1. 在已配置 LSPosed 的设备上安装发布页中的 APK。
-2. 在 LSPosed 中启用包名为 `com.bilivideo.plus` 的模块，勾选「哔哩哔哩」作为作用域。如果设备上有另一个包名的开发版，请在 LSPosed 里关闭它对同一个哔哩哔哩客户端的作用域，避免两套 Hook 同时接管视频。
-3. 强行停止哔哩哔哩并重新打开。横屏全屏时可从「清晰度 → Bili Video+」进入设置。也可以在模块首页开启「播放时显示悬浮入口」，在视频上点 Bili+ 进入。
+1. 在已配置 LSPosed 的设备上安装 Bili Video+ 1.2.0。适配目标包括国内版、国际版 `6.10.0`、HD 版 `2.5.0` 和 PiliPlus `2.2.1-217fb54f5`。
+2. 在 LSPosed 中启用包名为 `com.bilivideo.plus` 的模块，按上表勾选要使用的客户端，可同时勾选多个版本。升级后请检查新增客户端的作用域。如果设备上有另一个包名的开发版，请在 LSPosed 里关闭它对同一个客户端的作用域，避免两套 Hook 同时接管视频。
+3. 强行停止对应客户端并重新打开。横屏全屏时可从「清晰度 → Bili Video+」进入设置。也可以在模块首页开启「播放时显示悬浮入口」，在视频上点 Bili+ 进入。
 4. 使用面板顶部的「超分」和「补帧」标签切换。首次使用时，超分、补帧、「记忆超分与补帧」和「仅横屏启用超分与补帧」均为关闭。可在对应页手动启用所需功能。
 
-模块首页显示 LSPosed 激活状态，并提供「打开哔哩哔哩」和功能说明。「模块背景」可选跟随系统、纯白或纯黑，初始为跟随系统。首页底部的「参考项目与致谢」可查看项目贡献、许可证和源码链接。
+模块首页显示 LSPosed 激活状态，固定提供「国内版」「国际版」「HD 版」「PiliPlus」四个启动按钮。点击已安装的版本可直接打开对应客户端，点击未安装的版本会提示「未安装该版本」。各客户端分别保存超分和补帧偏好，共用模块首页的悬浮入口开关。「模块背景」可选跟随系统、纯白或纯黑，初始为跟随系统。首页底部的「参考项目与致谢」可查看项目贡献、许可证和源码链接。
 
 悬浮入口默认关闭。按钮绘制在哔哩哔哩的播放窗口内，退出视频后自动隐藏，无需申请「显示在其他应用上层」权限。
+
+### PiliPlus
+
+在横屏播放器中点当前分辨率，Bili Video+ 入口随清晰度列表显示。模块通过 Flutter 的菜单布局信息定位入口，无需手动开启系统无障碍服务。若其他构建使用不同的菜单布局，可使用模块首页的悬浮入口。
+
+PiliPlus 使用 media_kit 和 mpv。模块处理 mpv 输出的视频纹理，再交给 Flutter 合成弹幕和控件。此路径使用 8 位 RGB 输出，原生 10 位 PQ 增强仅适用于下文所述的官方播放器路径。面板中的提交帧率统计到视频纹理为止，屏幕呈现还受 Flutter 合成和屏幕刷新率影响。
 
 ## 超分
 
@@ -70,7 +79,8 @@ UHD 或 DCI 4K 片源走专用 CNN 细节重建路径。根据画质档位选择
 
 1. 把自己持有的 `Lossless.dll` 复制到手机。
 2. 打开 Bili Video+ 首页，点「导入 Lossless.dll」，在系统文件选择器中选中它。
-3. 看到「已导入」后，强行停止并重开哔哩哔哩，再从「补帧」页选择 LSFG。手机重启后如果播放器提示无法读取资源，打开一次模块首页会重新授予访问权限。
+3. 从模块首页打开需要的客户端，再到视频里的 Bili Video+「补帧」页选择 LSFG。首页会分别向已安装的国内版、国际版、HD 版和 PiliPlus 授予读取权限。
+4. 在播放器的「补帧」页选择 LSFG 后，可点击算法下方的「首页导入不生效时在此导入dll」按钮，通过系统文件选择器选取同一份 `Lossless.dll`。播放器内导入的着色器保存在当前客户端的私有目录。每个无法读取首页资源的客户端都需要单独导入一次。
 
 导入需要包含 LSFG 3.1 和 3.1P Vulkan 着色器的兼容文件。模块在手机上提取着色器并保存到私有目录。导入失败时可检查 DLL 版本，或继续使用 SmoothMotion 和 mpvRx。
 
@@ -104,7 +114,7 @@ UHD 或 DCI 4K 片源走专用 CNN 细节重建路径。根据画质档位选择
 | 路径 | 职责 |
 | --- | --- |
 | `app/src/main/assets/xposed_init` 与 `java/com/bilivideo/plus/MainHook.kt` | 声明 LSPosed 入口，从框架获取模块 APK 路径，在哔哩哔哩主进程和播放器进程注册 Hook。 |
-| `app/src/main/java/com/bilivideo/plus/hook/` | `QualityMenuHook.kt` 和 `ComposeQualityMenuHook.kt` 分别接入传统 View 列表与 Compose 清晰度菜单。`BilibiliPlayerHook.kt` 跟踪 IjkMediaPlayer 输出 Surface、视频尺寸与播放格式。 |
+| `app/src/main/java/com/bilivideo/plus/hook/` | `QualityMenuHook.kt` 和 `ComposeQualityMenuHook.kt` 接入传统 View 列表与 Compose 清晰度菜单。`BilibiliPlayerHook.kt` 跟踪 IjkMediaPlayer 输出 Surface、视频尺寸与播放格式。`PiliPlusMenu.kt` 定位 Flutter 菜单，`PiliPlusPlayer.kt` 接入 media_kit 视频纹理。`PlayerLsfgImport.kt` 处理播放器内的文件选择。 |
 | `app/src/main/java/com/bilivideo/plus/config/` | 定义超分着色器链、帧率、倍率与 LSFG 参数。播放器偏好保存在哔哩哔哩自身的数据目录，进程间通过包内广播同步。 |
 | `app/src/main/java/com/bilivideo/plus/shader/` | 从模块 APK 读取 GLSL，解析 mpv 用户着色器和各 Pass 的输入、输出与运行条件。 |
 | `app/src/main/java/com/bilivideo/plus/gl/` | `Anime4KSurfaceProxy.kt` 接收解码帧与管理 EGL 窗口。`Anime4KGlEngine.kt` 执行超分着色器并按画布采样。`FrameInterpolator.kt` 缓存相邻源帧，按目标时间线准备并呈现画面。`MpvRxMotionEngine.kt`、`LsfgMotionEngine.kt` 与 `LsfgWorker.kt` 实现各自的处理和调度。 |
@@ -117,13 +127,13 @@ UHD 或 DCI 4K 片源走专用 CNN 细节重建路径。根据画质档位选择
 ### 视频处理流程
 
 ```text
-IjkMediaPlayer 解码
+官方客户端 IjkMediaPlayer 或 PiliPlus 的 mpv 输出视频
   → 模块的 SurfaceTexture
   → EGL / OpenGL ES 读取源帧
   → Anime4K 超分（按当前设置，可选）
   → 在视频显示区域生成中间帧（按当前设置，可选）
-  → 提交给哔哩哔哩的视频 Surface
-  → Android 合成视频、弹幕与播放器界面
+  → 官方客户端交给视频 Surface，PiliPlus 交给 Flutter 视频纹理
+  → 由系统或 Flutter 合成视频、弹幕与播放器界面
 ```
 
 SDR 和支持的 HDR10 选择各自的输出配置。启用补帧时，渲染端保留相邻帧及时间戳，按目标时间轴提交原帧或中间帧。LSFG 将 GPU 计算安排在共享 EGL 上下文的后台线程，送显线程读取已完成的结果。过了呈现时刻的帧不会连串补交。

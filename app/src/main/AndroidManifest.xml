@@ -4,6 +4,9 @@
 
     <queries>
         <package android:name="tv.danmaku.bili" />
+        <package android:name="com.bilibili.app.in" />
+        <package android:name="tv.danmaku.bilibilihd" />
+        <package android:name="com.example.piliplus" />
     </queries>
 
     <application
@@ -33,7 +36,7 @@
         <provider
             android:name=".lsfg.LsfgResourceProvider"
             android:authorities="${applicationId}.lsfg"
-            android:exported="true"
+            android:exported="false"
             android:grantUriPermissions="true" />
 
         <activity

@@ -79,7 +79,7 @@ internal class LsfgSettingsView(context: Context) : LinearLayout(context) {
         read: (LsfgOptions) -> Boolean,
         update: LsfgOptions.(Boolean) -> LsfgOptions,
     ): Switch {
-        val toggle = Switch(context).apply {
+        val toggle = panelSwitch(context).apply {
             text = title
             setTextColor(Color.WHITE)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)

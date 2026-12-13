@@ -30,7 +30,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
- * Intercepts decoded video frames from IjkMediaPlayer via an internal SurfaceTexture (`inputSurface`),
+ * Intercepts player frames via an internal SurfaceTexture (`inputSurface`),
  * runs Anime4K multi-pass GLES 3.0 shaders on a dedicated GL thread, and presents to Bilibili's
  * original display Surface (`outputSurface`) without touching Bilibili's View hierarchy or Danmaku.
  */
@@ -39,6 +39,7 @@ class Anime4KSurfaceProxy(
     private val videoSizeProvider: () -> IntArray, // [width, height, sarNum, sarDen]
     private var discardHdrUntil: Long,
     private val onNativeHdrRequired: (Anime4KSurfaceProxy, String) -> Unit,
+    private val flutterOutput: Surface? = null,
 ) {
     companion object {
         private const val TAG = "BiliAnime4K-Proxy"
@@ -83,6 +84,12 @@ class Anime4KSurfaceProxy(
     var inputSurface: Surface? = null
         private set
 
+    // media_kit constructs its own Surface from this texture. Publish it only after
+    // EGL owns the Flutter output, so a failed attachment leaves the original intact.
+    @Volatile
+    internal var playerTexture: SurfaceTexture? = null
+        private set
+
     @Volatile
     private var released = false
 
@@ -124,6 +131,11 @@ class Anime4KSurfaceProxy(
         glHandler.post {
             try {
                 initEglAndSurfaceTexture()
+                if (flutterOutput != null && flutterOutput.isValid &&
+                    attachOutputSurfaceOnGlThread(flutterOutput, false)
+                ) {
+                    playerTexture = surfaceTexture
+                }
             } catch (t: Throwable) {
                 Log.e(TAG, "Failed to initialize EGL/SurfaceTexture", t)
             } finally {
@@ -190,7 +202,7 @@ class Anime4KSurfaceProxy(
             stBufferH = 1080
             setOnFrameAvailableListener({ onFrameAvailable() }, glHandler)
         }
-        inputSurface = Surface(surfaceTexture)
+        if (flutterOutput == null) inputSurface = Surface(surfaceTexture)
         Log.i(TAG, "Anime4KSurfaceProxy initialized successfully (GLES 3.0)")
     }
 
@@ -274,7 +286,9 @@ class Anime4KSurfaceProxy(
             }
             GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
             st.updateTexImage()
-            if (Build.VERSION.SDK_INT >= 33) {
+            // Flutter receives mpv's composited RGB texture. Only IJK can rebind
+            // its native display surface when the decoder changes HDR formats.
+            if (flutterOutput == null && Build.VERSION.SDK_INT >= 33) {
                 val dataSpace = st.dataSpace
                 val transfer = DataSpace.getTransfer(dataSpace)
                 if (hdr10) {
@@ -400,7 +414,7 @@ class Anime4KSurfaceProxy(
             }
 
             // IJK paints at SurfaceView pixel coordinates, including the letterbox area.
-            if (surfW != stBufferW || surfH != stBufferH) {
+            if (flutterOutput == null && (surfW != stBufferW || surfH != stBufferH)) {
                 interpolator.clearPending()
                 resetViewport()
                 stBufferW = surfW
@@ -508,6 +522,7 @@ class Anime4KSurfaceProxy(
         processing: Boolean,
     ): VideoViewport {
         val canvas = VideoViewport(0, 0, surfaceW, surfaceH)
+        if (flutterOutput != null) return canvas
         if (videoW <= 0 || videoH <= 0) return canvas
 
         val fitted = VideoViewport.fit(videoW, videoH, sarNum, sarDen, surfaceW, surfaceH)
@@ -567,6 +582,7 @@ class Anime4KSurfaceProxy(
                 engine.release()
                 inputSurface?.release()
                 inputSurface = null
+                playerTexture = null
                 surfaceTexture?.setOnFrameAvailableListener(null)
                 surfaceTexture?.release()
                 surfaceTexture = null
