@@ -3,6 +3,10 @@ package com.bilivideo.plus.hook
 import android.animation.ValueAnimator
 import android.app.Activity
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.res.ColorStateList
 import android.content.res.Resources
 import android.graphics.Color
@@ -42,9 +46,17 @@ internal class PlaybackOverlay private constructor(private val modulePackage: St
         }
     }
 
-    private var startedActivities = 0
+    private var listening = false
     private var requestId = 0
-    private var enabled = false
+    private var enabled: Boolean? = null
+    private val changed = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            // The notification itself carries no trusted setting.
+            if (intent.action == PlaybackOverlaySettings.CHANGED && activity != null) {
+                refresh(context.applicationContext)
+            }
+        }
+    }
     private val handler = Handler(Looper.getMainLooper())
     private var activity: Activity? = null
     private var button: Button? = null
@@ -73,29 +85,55 @@ internal class PlaybackOverlay private constructor(private val modulePackage: St
     }
 
     override fun onActivityStarted(activity: Activity) {
-        startedActivities++
-        if (startedActivities != 1) return
-        // Query once per foreground session, never on the 450 ms playback timer.
-        val id = ++requestId
-        PlaybackOverlaySettings.query(activity.applicationContext, modulePackage) { value ->
-            if (id != requestId || startedActivities == 0) return@query
-            enabled = value
-            handler.removeCallbacks(update)
-            if (enabled && this.activity != null) handler.post(update) else hideEntry()
-            Log.i(TAG, "Overlay enabled=$enabled for ${activity.packageName}")
+        if (listening) return
+        val app = activity.applicationContext
+        val filter = IntentFilter(PlaybackOverlaySettings.CHANGED)
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                app.registerReceiver(changed, filter, Context.RECEIVER_EXPORTED)
+            } else {
+                app.registerReceiver(changed, filter)
+            }
+            listening = true
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Overlay notifications unavailable", error)
         }
     }
 
-    override fun onActivityStopped(activity: Activity) {
-        startedActivities--
+    private fun refresh(app: Context) {
+        val id = ++requestId
+        val cache = app.getSharedPreferences("bilivideo_plus_overlay", Context.MODE_PRIVATE)
+        fun applySetting(value: Boolean, source: String) {
+            if (id != requestId) return
+            if (source != "cache" && cache.getBoolean("enabled", false) != value) {
+                cache.edit().putBoolean("enabled", value).apply()
+            }
+            if (enabled != value) {
+                enabled = value
+                Log.i(TAG, "Overlay enabled=$value for ${app.packageName} via $source")
+            }
+            handler.removeCallbacks(update)
+            if (value && activity != null) handler.post(update) else hideEntry()
+        }
+        val marker = PlaybackOverlaySettings.readMarker(app)
+        if (marker != null) {
+            applySetting(marker, "marker")
+            return
+        }
+        applySetting(cache.getBoolean("enabled", false), "cache")
+        PlaybackOverlaySettings.query(app, modulePackage) { value ->
+            applySetting(value, "query")
+        }
     }
+
+    override fun onActivityStopped(activity: Activity) = Unit
 
     override fun onActivityResumed(activity: Activity) {
         hideEntry()
         handler.removeCallbacks(update)
         this.activity = activity
         if (activity.packageName == BiliClient.PILI_PLUS.packageName) PiliPlusMenu.resume(activity)
-        if (enabled) handler.post(update)
+        refresh(activity.applicationContext)
     }
 
     override fun onActivityPaused(activity: Activity) {

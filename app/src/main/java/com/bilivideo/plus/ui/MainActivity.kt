@@ -94,6 +94,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        PlaybackOverlaySettings.publish(this)
         authorizedClients = LsfgResources.grantPlayerAccess(this)
         refreshLsfgImport()
     }
@@ -278,6 +279,7 @@ class MainActivity : Activity() {
             isChecked = prefs.getBoolean(PlaybackOverlaySettings.ENABLED, false)
             setOnCheckedChangeListener { _, enabled ->
                 prefs.edit().putBoolean(PlaybackOverlaySettings.ENABLED, enabled).apply()
+                PlaybackOverlaySettings.publish(context)
             }
         }, block(0))
         addView(paragraph("播放时显示可拖动的 Bili+ 按钮，闲置时自动淡化。点按打开超分与补帧。", 12f), block(2))

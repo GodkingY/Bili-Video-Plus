@@ -32,7 +32,12 @@
 
         <receiver
             android:name=".config.OverlaySettingsReceiver"
-            android:exported="true" />
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="com.bilivideo.plus.QUERY_PLAYBACK_OVERLAY" />
+            </intent-filter>
+        </receiver>
 
         <provider
             android:name=".lsfg.LsfgResourceProvider"
