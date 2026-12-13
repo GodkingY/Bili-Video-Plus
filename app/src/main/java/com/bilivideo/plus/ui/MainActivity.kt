@@ -267,7 +267,7 @@ class MainActivity : Activity() {
     }
 
     private fun floatingEntryCard(): View = card().apply {
-        val prefs = PlaybackOverlaySettings.writablePreferences(context)
+        val prefs = PlaybackOverlaySettings.preferences(context)
         addView(Switch(context).apply {
             text = "播放时显示悬浮入口"
             setTextColor(palette.text)
@@ -275,18 +275,12 @@ class MainActivity : Activity() {
             typeface = Typeface.DEFAULT_BOLD
             minHeight = dp(48)
             switchPadding = dp(12)
-            isEnabled = prefs != null
-            isChecked = prefs?.getBoolean(PlaybackOverlaySettings.ENABLED, false) == true
+            isChecked = prefs.getBoolean(PlaybackOverlaySettings.ENABLED, false)
             setOnCheckedChangeListener { _, enabled ->
-                prefs?.edit()?.putBoolean(PlaybackOverlaySettings.ENABLED, enabled)?.apply()
+                prefs.edit().putBoolean(PlaybackOverlaySettings.ENABLED, enabled).apply()
             }
         }, block(0))
-        val description = if (prefs != null) {
-            "播放时显示可拖动的 Bili+ 按钮，闲置时自动淡化。点按打开超分与补帧。"
-        } else {
-            "在 LSPosed 启用模块后，重新打开 Bili Video+ 即可设置。"
-        }
-        addView(paragraph(description, 12f), block(2))
+        addView(paragraph("播放时显示可拖动的 Bili+ 按钮，闲置时自动淡化。点按打开超分与补帧。", 12f), block(2))
     }
 
     private fun lsfgImportCard(): View = card().apply {

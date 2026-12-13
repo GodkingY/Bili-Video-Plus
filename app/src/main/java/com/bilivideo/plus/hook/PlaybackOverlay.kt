@@ -26,11 +26,10 @@ import android.widget.Button
 import android.widget.FrameLayout
 import com.bilivideo.plus.BiliClient
 import com.bilivideo.plus.config.PlaybackOverlaySettings
-import de.robv.android.xposed.XSharedPreferences
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-internal class PlaybackOverlay private constructor(modulePackage: String) : Application.ActivityLifecycleCallbacks {
+internal class PlaybackOverlay private constructor(private val modulePackage: String) : Application.ActivityLifecycleCallbacks {
     companion object {
         private const val TAG = "BiliVideoPlus-Overlay"
         private const val UPDATE_INTERVAL_MS = 450L
@@ -43,7 +42,9 @@ internal class PlaybackOverlay private constructor(modulePackage: String) : Appl
         }
     }
 
-    private val preferences by lazy { XSharedPreferences(modulePackage, PlaybackOverlaySettings.FILE) }
+    private var startedActivities = 0
+    private var requestId = 0
+    private var enabled = false
     private val handler = Handler(Looper.getMainLooper())
     private var activity: Activity? = null
     private var button: Button? = null
@@ -71,18 +72,29 @@ internal class PlaybackOverlay private constructor(modulePackage: String) : Appl
         }
     }
 
+    override fun onActivityStarted(activity: Activity) {
+        startedActivities++
+        if (startedActivities != 1) return
+        // Query once per foreground session, never on the 450 ms playback timer.
+        val id = ++requestId
+        PlaybackOverlaySettings.query(activity.applicationContext, modulePackage) { value ->
+            if (id != requestId || startedActivities == 0) return@query
+            enabled = value
+            handler.removeCallbacks(update)
+            if (enabled && this.activity != null) handler.post(update) else hideEntry()
+            Log.i(TAG, "Overlay enabled=$enabled for ${activity.packageName}")
+        }
+    }
+
+    override fun onActivityStopped(activity: Activity) {
+        startedActivities--
+    }
+
     override fun onActivityResumed(activity: Activity) {
         hideEntry()
         handler.removeCallbacks(update)
         this.activity = activity
         if (activity.packageName == BiliClient.PILI_PLUS.packageName) PiliPlusMenu.resume(activity)
-        val enabled = try {
-            preferences.reload()
-            preferences.file.canRead() && preferences.getBoolean(PlaybackOverlaySettings.ENABLED, false)
-        } catch (error: RuntimeException) {
-            Log.w(TAG, "Could not read the playback overlay preference", error)
-            false
-        }
         if (enabled) handler.post(update)
     }
 
@@ -96,8 +108,6 @@ internal class PlaybackOverlay private constructor(modulePackage: String) : Appl
     }
 
     override fun onActivityCreated(activity: Activity, state: Bundle?) = Unit
-    override fun onActivityStarted(activity: Activity) = Unit
-    override fun onActivityStopped(activity: Activity) = Unit
     override fun onActivitySaveInstanceState(activity: Activity, state: Bundle) = Unit
     override fun onActivityDestroyed(activity: Activity) = Unit
 

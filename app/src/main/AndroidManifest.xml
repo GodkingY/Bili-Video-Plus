@@ -27,11 +27,12 @@
             android:name="xposedminversion"
             android:value="82" />
         <meta-data
-            android:name="xposedsharedprefs"
-            android:value="true" />
-        <meta-data
             android:name="xposedscope"
             android:resource="@array/xposed_scope" />
+
+        <receiver
+            android:name=".config.OverlaySettingsReceiver"
+            android:exported="true" />
 
         <provider
             android:name=".lsfg.LsfgResourceProvider"
